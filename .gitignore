@@ -1,0 +1,12 @@
+.env
+node_modules/
+dist/
+build/
+coverage/
+*.log
+.DS_Store
+.vscode/
+.idea/
+
+# Local uploads during development (Docker uses the music_storage volume)
+backend/storage/

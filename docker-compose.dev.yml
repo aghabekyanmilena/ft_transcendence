@@ -1,0 +1,6 @@
+# Development override: publishes Postgres on localhost only, for `make dev-db`.
+# Never used by `make` / `make up`, so the evaluated deployment exposes nothing but HTTPS.
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"
