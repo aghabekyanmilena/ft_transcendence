@@ -1,8 +1,28 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { AuthProvider } from './features/auth/AuthContext';
+import { LoggedInOnly, LoggedOutOnly } from './features/auth/RouteGuards';
+import { LoginPage } from './features/auth/LoginPage';
+import { RegisterPage } from './features/auth/RegisterPage';
+import { HomePage } from './pages/HomePage';
+
 export default function App() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-2 bg-neutral-950 text-neutral-100">
-      <h1 className="text-4xl font-bold">SoundSpace</h1>
-      <p className="text-neutral-400">Listen to music together.</p>
-    </main>
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
+          <Route element={<LoggedOutOnly />}>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+          </Route>
+
+          {/* Pages that need a logged-in user go in this group */}
+          <Route element={<LoggedInOnly />}>
+            <Route path="/" element={<HomePage />} />
+          </Route>
+
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
