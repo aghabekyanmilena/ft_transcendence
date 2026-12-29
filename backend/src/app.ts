@@ -1,8 +1,10 @@
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
+import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import { PrismaClient } from '@prisma/client';
 import { authRoutes } from './modules/auth/auth.routes.js';
+import { avatarRoutes } from './modules/users/avatar.routes.js';
 import { usersRoutes } from './modules/users/users.routes.js';
 
 declare module 'fastify' {
@@ -24,6 +26,7 @@ export async function buildApp() {
   });
 
   await app.register(cookie);
+  await app.register(multipart); // file uploads, see lib/upload.ts
   await app.register(rateLimit, { global: false }); // only routes that ask for it
   app.decorateRequest('user', null); // filled in by requireAuth
 
@@ -35,6 +38,7 @@ export async function buildApp() {
   // Feature modules (src/modules/*) and the WebSocket server (src/ws) are registered here.
   await app.register(authRoutes, { prefix: '/api/auth' });
   await app.register(usersRoutes, { prefix: '/api/users' });
+  await app.register(avatarRoutes, { prefix: '/api/users' });
 
   return app;
 }

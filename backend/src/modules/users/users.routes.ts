@@ -12,6 +12,7 @@ export const profileFields = {
   username: true,
   displayName: true,
   bio: true,
+  avatarFile: true,
   createdAt: true,
 } as const;
 

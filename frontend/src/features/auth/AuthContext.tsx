@@ -7,6 +7,7 @@ export interface User {
   username: string;
   displayName: string;
   bio: string;
+  avatarFile: string | null; // show it with <Avatar />
   createdAt: string;
 }
 
@@ -30,6 +31,8 @@ interface Auth {
   logout: () => Promise<void>;
   updateProfile: (changes: ProfileChanges) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  uploadAvatar: (file: File) => Promise<void>;
+  removeAvatar: () => Promise<void>;
 }
 
 const AuthContext = createContext<Auth | null>(null);
@@ -49,7 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Throws an Error with a message for the user; the forms catch it and show it.
-  async function sendForm(method: string, path: string, body: object) {
+  async function sendForm(method: string, path: string, body?: object) {
     const answer = await api<AuthAnswer>(method, path, body);
     if (!answer.user) throw new Error(answer.message);
     setUser(answer.user);
@@ -68,6 +71,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     updateProfile: (changes) => sendForm('PATCH', '/api/users/me', changes),
     changePassword: (currentPassword, newPassword) =>
       sendForm('PUT', '/api/users/me/password', { currentPassword, newPassword }),
+    uploadAvatar: (file) => {
+      const form = new FormData();
+      form.append('file', file);
+      return sendForm('PUT', '/api/users/me/avatar', form);
+    },
+    removeAvatar: () => sendForm('DELETE', '/api/users/me/avatar'),
   };
 
   return <AuthContext value={auth}>{children}</AuthContext>;

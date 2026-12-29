@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
+import { AvatarSettings } from './AvatarSettings';
 import { ChangePasswordForm } from './ChangePasswordForm';
 import { EditProfileForm } from './EditProfileForm';
 
@@ -13,6 +14,7 @@ export function SettingsPage() {
       <Link to={`/users/${user.username}`} className="text-emerald-400 underline">
         View my profile
       </Link>
+      <AvatarSettings user={user} />
       <EditProfileForm user={user} />
       <ChangePasswordForm />
     </main>

@@ -19,6 +19,7 @@ export const accountFields = {
   username: true,
   displayName: true,
   bio: true,
+  avatarFile: true,
   createdAt: true,
 } as const;
 
@@ -28,6 +29,7 @@ export interface SessionUser {
   username: string;
   displayName: string;
   bio: string;
+  avatarFile: string | null;
   createdAt: Date;
 }
 

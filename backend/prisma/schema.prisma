@@ -26,6 +26,7 @@ model User {
   passwordHash String
   displayName  String // shown in the interface; starts as the username
   bio          String    @default("")
+  avatarFile   String? // file name in STORAGE_DIR/avatars; null = default picture
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   sessions     Session[]
