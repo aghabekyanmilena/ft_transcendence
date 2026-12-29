@@ -10,3 +10,4 @@ coverage/
 
 # Local uploads during development (Docker uses the music_storage volume)
 backend/storage/
+docs/PIPELINE_ANUSH.md

@@ -1,5 +1,8 @@
 import Fastify from 'fastify';
+import cookie from '@fastify/cookie';
+import rateLimit from '@fastify/rate-limit';
 import { PrismaClient } from '@prisma/client';
+import { authRoutes } from './modules/auth/auth.routes.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -8,8 +11,10 @@ declare module 'fastify' {
 }
 
 export async function buildApp() {
-  // trustProxy: requests arrive through nginx, which terminates HTTPS
-  const app = Fastify({ logger: true, trustProxy: true });
+  // Requests arrive through nginx, which terminates HTTPS and tells us the client's IP
+  // address. Trust only that nearest proxy (hop 0): with `true`, a client could fake its
+  // IP address and avoid the rate limit. Safe because only nginx can reach this server.
+  const app = Fastify({ logger: true, trustProxy: (_address, hop) => hop === 0 });
 
   const prisma = new PrismaClient();
   app.decorate('prisma', prisma);
@@ -17,12 +22,17 @@ export async function buildApp() {
     await prisma.$disconnect();
   });
 
+  await app.register(cookie);
+  await app.register(rateLimit, { global: false }); // only routes that ask for it
+  app.decorateRequest('user', null); // filled in by requireAuth
+
   app.get('/api/health', async () => {
     await app.prisma.$queryRaw`SELECT 1`;
     return { status: 'ok' };
   });
 
   // Feature modules (src/modules/*) and the WebSocket server (src/ws) are registered here.
+  await app.register(authRoutes, { prefix: '/api/auth' });
 
   return app;
 }
