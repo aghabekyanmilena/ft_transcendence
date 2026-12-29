@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { Prisma } from '@prisma/client';
 import argon2 from 'argon2';
 import { loginSchema, registerSchema, type LoginBody, type RegisterBody } from './auth.schemas.js';
-import { endSession, findSessionUser, publicUserFields, startSession } from './auth.session.js';
+import { accountFields, endSession, findSessionUser, startSession } from './auth.session.js';
 
 // Slows down password guessing: 10 tries per minute per IP address, then 429.
 const rateLimit = { max: 10, timeWindow: '1 minute' };
@@ -27,8 +27,8 @@ export async function authRoutes(app: FastifyInstance) {
 
       try {
         const user = await app.prisma.user.create({
-          data: { email, username, passwordHash },
-          select: publicUserFields,
+          data: { email, username, passwordHash, displayName: request.body.username },
+          select: accountFields,
         });
         await startSession(request, reply, user.id);
         return reply.code(201).send({ user });
@@ -51,7 +51,7 @@ export async function authRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const found = await app.prisma.user.findUnique({
         where: { email: request.body.email.toLowerCase() },
-        select: { ...publicUserFields, passwordHash: true },
+        select: { ...accountFields, passwordHash: true },
       });
 
       // Always do the slow check, even for an unknown email. Otherwise the faster answer

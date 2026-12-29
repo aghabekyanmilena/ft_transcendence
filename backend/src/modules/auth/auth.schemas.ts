@@ -12,6 +12,10 @@ export interface LoginBody {
   password: string;
 }
 
+// Also used by modules/users/users.schemas.ts
+export const usernameRule = { type: 'string', pattern: '^[a-zA-Z0-9_]{3,20}$' };
+export const newPasswordRule = { type: 'string', minLength: 8, maxLength: 128 };
+
 const email = {
   type: 'string',
   pattern: '^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$',
@@ -24,8 +28,8 @@ export const registerSchema = {
     required: ['email', 'username', 'password'],
     properties: {
       email,
-      username: { type: 'string', pattern: '^[a-zA-Z0-9_]{3,20}$' },
-      password: { type: 'string', minLength: 8, maxLength: 128 },
+      username: usernameRule,
+      password: newPasswordRule,
     },
   },
 };

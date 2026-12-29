@@ -44,7 +44,7 @@ export function RegisterPage() {
         type="email"
         autoComplete="email"
         value={email}
-        onChange={(event) => setEmail(event.target.value)}
+        onChange={setEmail}
         error={errors.email}
       />
       <FormField
@@ -52,7 +52,7 @@ export function RegisterPage() {
         label="Username"
         autoComplete="username"
         value={username}
-        onChange={(event) => setUsername(event.target.value)}
+        onChange={setUsername}
         error={errors.username}
       />
       <FormField
@@ -61,7 +61,7 @@ export function RegisterPage() {
         type="password"
         autoComplete="new-password"
         value={password}
-        onChange={(event) => setPassword(event.target.value)}
+        onChange={setPassword}
         error={errors.password}
       />
     </AuthForm>

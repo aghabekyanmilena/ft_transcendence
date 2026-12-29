@@ -11,13 +11,23 @@ const cookieOptions = {
   sameSite: 'lax', // not sent with POST requests coming from other websites (CSRF)
 } as const;
 
-// The user fields that are safe to send to the browser. Never add passwordHash.
-export const publicUserFields = { id: true, email: true, username: true, createdAt: true } as const;
+// What users may see about THEMSELVES. It includes the email, so for other people use
+// profileFields (modules/users/users.routes.ts). Never add passwordHash.
+export const accountFields = {
+  id: true,
+  email: true,
+  username: true,
+  displayName: true,
+  bio: true,
+  createdAt: true,
+} as const;
 
 export interface SessionUser {
   id: number;
   email: string;
   username: string;
+  displayName: string;
+  bio: string;
   createdAt: Date;
 }
 
@@ -47,7 +57,7 @@ export async function findSessionUser(request: FastifyRequest): Promise<SessionU
 
   const session = await request.server.prisma.session.findUnique({
     where: { tokenHash: hashToken(token) },
-    select: { expiresAt: true, user: { select: publicUserFields } },
+    select: { expiresAt: true, user: { select: accountFields } },
   });
   if (!session || session.expiresAt <= new Date()) return null;
   return session.user;

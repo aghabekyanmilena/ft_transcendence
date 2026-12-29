@@ -5,7 +5,15 @@ export interface User {
   id: number;
   email: string;
   username: string;
+  displayName: string;
+  bio: string;
   createdAt: string;
+}
+
+export interface ProfileChanges {
+  displayName: string;
+  username: string;
+  bio: string;
 }
 
 // `message` explains why `user` is null, e.g. "Wrong email or password".
@@ -20,6 +28,8 @@ interface Auth {
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  updateProfile: (changes: ProfileChanges) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 }
 
 const AuthContext = createContext<Auth | null>(null);
@@ -39,8 +49,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Throws an Error with a message for the user; the forms catch it and show it.
-  async function sendForm(path: string, body: object) {
-    const answer = await api<AuthAnswer>('POST', path, body);
+  async function sendForm(method: string, path: string, body: object) {
+    const answer = await api<AuthAnswer>(method, path, body);
     if (!answer.user) throw new Error(answer.message);
     setUser(answer.user);
   }
@@ -48,13 +58,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const auth: Auth = {
     user,
     loading,
-    login: (email, password) => sendForm('/api/auth/login', { email, password }),
+    login: (email, password) => sendForm('POST', '/api/auth/login', { email, password }),
     register: (email, username, password) =>
-      sendForm('/api/auth/register', { email, username, password }),
+      sendForm('POST', '/api/auth/register', { email, username, password }),
     logout: async () => {
       await api('POST', '/api/auth/logout');
       setUser(null);
     },
+    updateProfile: (changes) => sendForm('PATCH', '/api/users/me', changes),
+    changePassword: (currentPassword, newPassword) =>
+      sendForm('PUT', '/api/users/me/password', { currentPassword, newPassword }),
   };
 
   return <AuthContext value={auth}>{children}</AuthContext>;

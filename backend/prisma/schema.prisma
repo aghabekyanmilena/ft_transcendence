@@ -20,12 +20,14 @@ datasource db {
 // email and username are always saved in lower case (see modules/auth/auth.routes.ts),
 // so @unique also refuses "Bob" when "bob" exists.
 model User {
-  id           Int      @id @default(autoincrement())
-  email        String   @unique
-  username     String   @unique
+  id           Int       @id @default(autoincrement())
+  email        String    @unique
+  username     String    @unique
   passwordHash String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  displayName  String // shown in the interface; starts as the username
+  bio          String    @default("")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
   sessions     Session[]
 
   @@map("users")

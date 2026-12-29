@@ -42,7 +42,7 @@ export function LoginPage() {
         type="email"
         autoComplete="email"
         value={email}
-        onChange={(event) => setEmail(event.target.value)}
+        onChange={setEmail}
         error={errors.email}
       />
       <FormField
@@ -52,7 +52,7 @@ export function LoginPage() {
         autoComplete="current-password"
         maxLength={128}
         value={password}
-        onChange={(event) => setPassword(event.target.value)}
+        onChange={setPassword}
         error={errors.password}
       />
     </AuthForm>
