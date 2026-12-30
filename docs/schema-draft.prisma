@@ -1,0 +1,346 @@
+// DRAFT for the schema meeting. The app does not use this file.
+//
+// Lines marked "DECIDE n" are choices the team has to confirm. After the meeting:
+//   1. copy the agreed models into backend/prisma/schema.prisma,
+//   2. run `make migrate name=full_schema` and commit the migration with it,
+//   3. delete this file, so there is only one schema.
+//
+// Style, copied from the tables that already exist: number ids, camelCase fields,
+// snake_case plural table names, createdAt on every table where the date is useful.
+//
+// onDelete says what happens to a row when the row it points to is deleted:
+//   Cascade = delete this row too, SetNull = keep it but empty the link,
+//   Restrict = refuse to delete.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── Anush: users, friends, chat ─────────────────────────────
+
+// Already exists. Only the lists of related rows at the end are new; they add no columns.
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  username     String   @unique
+  passwordHash String
+  displayName  String // shown in the interface; starts as the username
+  bio          String   @default("")
+  avatarFile   String? // file name in STORAGE_DIR/avatars; null = default picture
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions            Session[]
+  friendshipsAsUser1  Friendship[]     @relation("user1")
+  friendshipsAsUser2  Friendship[]     @relation("user2")
+  friendRequestsSent  Friendship[]     @relation("requestedBy")
+  messagesSent        Message[]        @relation("sender")
+  messagesReceived    Message[]        @relation("receiver")
+  songs               Song[]
+  playlists           Playlist[]
+  playlistMemberships PlaylistMember[]
+  playlistSongsAdded  PlaylistSong[]
+  favorites           Favorite[]
+  hostedRooms         ListeningRoom[]
+  roomMemberships     RoomMember[]
+  roomInvites         RoomInvite[]
+  roomQueueItemsAdded RoomQueueItem[]
+  roomMessages        RoomMessage[]
+  listeningEvents     ListeningEvent[]
+
+  @@map("users")
+}
+
+// Already exists, unchanged.
+model Session {
+  id        Int      @id @default(autoincrement())
+  tokenHash String   @unique
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+}
+
+// DECIDE 1: a friend request must be accepted.
+// One row per pair of users. The smaller id is always saved in user1Id, so if two people
+// send each other a request at the same moment, the second insert fails instead of
+// creating a second row. Refusing a request or removing a friend deletes the row.
+model Friendship {
+  user1Id       Int
+  user1         User             @relation("user1", fields: [user1Id], references: [id], onDelete: Cascade)
+  user2Id       Int
+  user2         User             @relation("user2", fields: [user2Id], references: [id], onDelete: Cascade)
+  requestedById Int // who sent the request; the other one may accept it
+  requestedBy   User             @relation("requestedBy", fields: [requestedById], references: [id], onDelete: Cascade)
+  status        FriendshipStatus @default(PENDING)
+  createdAt     DateTime         @default(now())
+
+  @@id([user1Id, user2Id])
+  @@index([user2Id])
+  @@map("friendships")
+}
+
+// Private messages between two users. Room chat is in RoomMessage.
+model Message {
+  id         Int       @id @default(autoincrement())
+  senderId   Int
+  sender     User      @relation("sender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId Int
+  receiver   User      @relation("receiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  text       String
+  readAt     DateTime? // null = not read yet
+  createdAt  DateTime  @default(now())
+
+  @@index([senderId, receiverId, createdAt])
+  @@index([receiverId, readAt])
+  @@map("messages")
+}
+
+// Online status has no table: a user is online while they have an open WebSocket.
+
+// ───────────────────────────────── Ani: music catalog ─────────────────────────────────
+
+// DECIDE 2: an artist is only a name, not a user account. The uploader types it, and the
+// backend reuses the row if that artist already exists.
+model Artist {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  songs     Song[]
+  albums    Album[]
+
+  @@map("artists")
+}
+
+// The album page shows the cover of its songs, so an album has no cover of its own.
+model Album {
+  id          Int      @id @default(autoincrement())
+  title       String
+  artistId    Int
+  artist      Artist   @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  releaseYear Int?
+  createdAt   DateTime @default(now())
+  songs       Song[]
+
+  @@unique([artistId, title])
+  @@map("albums")
+}
+
+// DECIDE 3: a fixed list, and one genre per song. The list must be inserted by the
+// migration itself, so that it also exists after a fresh clone + `make`.
+model Genre {
+  id    Int    @id @default(autoincrement())
+  name  String @unique
+  songs Song[]
+
+  @@map("genres")
+}
+
+// DECIDE 4: every logged-in user can play every song; only the uploader can edit or
+// delete it. For private songs we would add `isPublic Boolean` here.
+model Song {
+  id         Int      @id @default(autoincrement())
+  title      String
+  artistId   Int
+  artist     Artist   @relation(fields: [artistId], references: [id], onDelete: Restrict)
+  albumId    Int? // null = a single, not part of an album
+  album      Album?   @relation(fields: [albumId], references: [id], onDelete: SetNull)
+  genreId    Int
+  genre      Genre    @relation(fields: [genreId], references: [id], onDelete: Restrict)
+  uploaderId Int
+  uploader   User     @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+  audioFile  String // file name in STORAGE_DIR/audio; delete the file along with the row
+  coverFile  String? // file name in STORAGE_DIR/covers; null = default cover
+  durationMs Int // measured by the server at upload; the player, rooms and statistics use it
+  createdAt  DateTime @default(now())
+
+  playlistSongs   PlaylistSong[]
+  favorites       Favorite[]
+  roomQueueItems  RoomQueueItem[]
+  listeningEvents ListeningEvent[]
+
+  @@index([artistId])
+  @@index([albumId])
+  @@index([genreId])
+  @@index([uploaderId])
+  @@map("songs")
+}
+
+// ─────────────────────────── Arina: playlists and favorites ───────────────────────────
+
+model Playlist {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String   @default("")
+  ownerId     Int
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  isPublic    Boolean  @default(false) // public = everyone can see it, not edit it
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members PlaylistMember[]
+  songs   PlaylistSong[]
+
+  @@index([ownerId])
+  @@map("playlists")
+}
+
+// DECIDE 5: new table, missing from docs/PROJECT.md. The people the owner invited to edit
+// the playlist. The owner is not listed here.
+model PlaylistMember {
+  playlistId Int
+  playlist   Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  userId     Int
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@id([playlistId, userId])
+  @@index([userId])
+  @@map("playlist_members")
+}
+
+// DECIDE 6: a song can be in a playlist only once.
+// Position is not @unique, because moving a song changes several positions and two rows
+// would briefly have the same one. Instead, every edit runs in a transaction that first
+// locks the playlist row (SELECT ... FOR UPDATE), so two edits cannot mix.
+model PlaylistSong {
+  playlistId Int
+  playlist   Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  songId     Int
+  song       Song     @relation(fields: [songId], references: [id], onDelete: Cascade)
+  position   Int
+  addedById  Int?
+  addedBy    User?    @relation(fields: [addedById], references: [id], onDelete: SetNull)
+  createdAt  DateTime @default(now())
+
+  @@id([playlistId, songId])
+  @@index([playlistId, position])
+  @@index([songId])
+  @@map("playlist_songs")
+}
+
+model Favorite {
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  songId    Int
+  song      Song     @relation(fields: [songId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, songId])
+  @@index([songId])
+  @@map("favorites")
+}
+
+// ─────────────────────────────── Milena: listening rooms ───────────────────────────────
+
+// DECIDE 7: the current song, position, paused/playing and skip votes live in the
+// server's memory, because they change all the time. Closing a room deletes its row.
+model ListeningRoom {
+  id        Int      @id @default(autoincrement())
+  name      String
+  hostId    Int // changes when the host leaves and someone else takes over
+  host      User     @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  isPublic  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  members         RoomMember[]
+  invites         RoomInvite[]
+  queue           RoomQueueItem[]
+  messages        RoomMessage[]
+  listeningEvents ListeningEvent[]
+
+  @@index([hostId])
+  @@map("listening_rooms")
+}
+
+// Who is in the room right now, host included. Empty this table when the server starts,
+// because a crash leaves old rows behind.
+model RoomMember {
+  roomId    Int
+  room      ListeningRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@id([roomId, userId])
+  @@index([userId])
+  @@map("room_members")
+}
+
+// DECIDE 8: new table, missing from docs/PROJECT.md. Who may enter a private room.
+model RoomInvite {
+  roomId    Int
+  room      ListeningRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId    Int // the invited user
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@id([roomId, userId])
+  @@index([userId])
+  @@map("room_invites")
+}
+
+// Songs waiting to play, in the order of their id. The same song can be queued twice.
+// No position column: songs are only added at the end or removed, never moved.
+model RoomQueueItem {
+  id        Int           @id @default(autoincrement())
+  roomId    Int
+  room      ListeningRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  songId    Int
+  song      Song          @relation(fields: [songId], references: [id], onDelete: Cascade)
+  addedById Int?
+  addedBy   User?         @relation(fields: [addedById], references: [id], onDelete: SetNull)
+  createdAt DateTime      @default(now())
+
+  @@index([roomId])
+  @@index([songId])
+  @@map("room_queue")
+}
+
+model RoomMessage {
+  id        Int           @id @default(autoincrement())
+  roomId    Int
+  room      ListeningRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  senderId  Int
+  sender    User          @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  text      String
+  createdAt DateTime      @default(now())
+
+  @@index([roomId, createdAt])
+  @@map("room_messages")
+}
+
+// ───────────────────────────── Shared: history and statistics ─────────────────────────────
+
+// DECIDE 9: one row per play, saved once the user has listened for 30 seconds (or to the
+// end of a shorter song). The player calls one backend route. Who owns that route?
+// DECIDE 10: deleting a song also deletes its plays, so past statistics change.
+model ListeningEvent {
+  id        Int            @id @default(autoincrement())
+  userId    Int
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  songId    Int
+  song      Song           @relation(fields: [songId], references: [id], onDelete: Cascade)
+  roomId    Int? // null = listened alone, or the room is closed now
+  room      ListeningRoom? @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  createdAt DateTime       @default(now()) // when it was played
+
+  @@index([userId, createdAt])
+  @@index([songId, createdAt])
+  @@index([createdAt])
+  @@index([roomId])
+  @@map("listening_events")
+}
